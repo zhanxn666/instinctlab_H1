@@ -1,4 +1,4 @@
-# Project Instinct
+# InstinctLab H1
 
 [![IsaacSim](https://img.shields.io/badge/IsaacSim-5.1.0-silver.svg)](https://docs.omniverse.nvidia.com/isaacsim/latest/overview.html)
 [![Isaac Lab](https://img.shields.io/badge/IsaacLab-2.3.2-silver)](https://isaac-sim.github.io/IsaacLab)
@@ -9,7 +9,13 @@
 
 ## Overview
 
-This repository is the environment side of [Project-Instinct](https://project-instinct.github.io/).
+This repository is based on the original InstinctLab project from Project Instinct:
+
+- Original repository: https://github.com/project-instinct/InstinctLab
+
+This fork keeps the original InstinctLab codebase and adds local modifications for H1 support, including H1 locomotion task configuration, H1 assets, and related train/play setup.
+
+This work will continue, and more H1-related modifications and extensions will be added and pushed to this GitHub repository over time.
 
 We aim at industralize Reinforcement Learning for Humanoid (legged robots) whole-body control.
 
@@ -63,6 +69,45 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md) for a list of acknowledged contributors.
     ```bash
     python scripts/instinct_rl/train.py --task=Instinct-Shadowing-WholeBody-Plane-G1-Play-v0 --headless
     ```
+
+## H1 Locomotion Quick Start
+
+- Train H1 flat locomotion headless:
+
+        ```bash
+        python scripts/instinct_rl/train.py \
+            --headless \
+            --task=Instinct-Locomotion-Flat-H1-v0 \
+            --num_envs=1024 \
+            --max_iterations=5000 \
+            --experiment_name=locomotion_h1_3_22 \
+            --run_name=flat_v0_video \
+            --video --video_interval=2000 --video_length=300
+        ```
+
+- Visualize H1 training with fewer environments for easier inspection:
+
+        ```bash
+        python scripts/instinct_rl/train.py \
+            --task=Instinct-Locomotion-Flat-H1-v0 \
+            --num_envs=16 \
+            --max_iterations=5000 \
+            --experiment_name=locomotion_h1_3_22 \
+            --run_name=flat_v0_video \
+            --video --video_interval=2000 --video_length=300
+        ```
+
+- Play a trained H1 checkpoint:
+
+        ```bash
+        python scripts/instinct_rl/play.py \
+            --task=Instinct-Locomotion-Flat-H1-Play-v0 \
+            --num_envs=1 \
+            --load_run=/path/to/h1_locomotion_flat/<run_dir> \
+            --checkpoint=model_5000.pt
+        ```
+
+- Note: H1 uses a local-path URDF variant for visualization so meshes resolve correctly without a ROS package mapping.
 
 ## Documentation of Critical Components
 
