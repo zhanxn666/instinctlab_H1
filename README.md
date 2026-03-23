@@ -1,186 +1,64 @@
 # InstinctLab H1
 
-[![IsaacSim](https://img.shields.io/badge/IsaacSim-5.1.0-silver.svg)](https://docs.omniverse.nvidia.com/isaacsim/latest/overview.html)
-[![Isaac Lab](https://img.shields.io/badge/IsaacLab-2.3.2-silver)](https://isaac-sim.github.io/IsaacLab)
-[![Python](https://img.shields.io/badge/python-3.11-blue.svg)](https://docs.python.org/3/whatsnew/3.11.html)
-[![Linux platform](https://img.shields.io/badge/platform-linux--64-orange.svg)](https://releases.ubuntu.com/20.04/)
-[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://pre-commit.com/)
-[![License](https://img.shields.io/badge/license-CC%20BY--NC%204.0-blue.svg)](https://creativecommons.org/licenses/by-nc/4.0/)
-
-## Overview
-
-This repository is based on the original InstinctLab project from Project Instinct:
+This repository is based on the original InstinctLab project:
 
 - Original repository: https://github.com/project-instinct/InstinctLab
 
-This fork keeps the original InstinctLab codebase and adds local modifications for H1 support, including H1 locomotion task configuration, H1 assets, and related train/play setup.
+This codebase keeps the original InstinctLab foundation and adds my ongoing H1-related modifications, including:
 
-This work will continue, and more H1-related modifications and extensions will be added and pushed to this GitHub repository over time.
+- H1 45-DoF asset integration
+- H1 flat locomotion task configuration
+- H1 train and play task registration
+- H1 visualization fixes for local URDF mesh loading
 
-We aim at industralize Reinforcement Learning for Humanoid (legged robots) whole-body control.
+Development on this H1 branch will continue, and more H1-related changes will be added and pushed here over time.
 
-**Key Features:**
+## Attribution
 
-- `Isolation` Work outside the core Isaac Lab repository, ensuring that your development efforts remain self-contained.
-- `Flexibility` This template is set up to allow your code to be run as an extension in Omniverse.
-- `Unified Ecosystem` This repository is a part of the Project-Instinct ecosystem, which includes the [instinct_rl](https://github.com/project-instinct/instinct_rl) and [instinct_onboard](https://github.com/project-instinct/instinct_onboard) repositories.
-    - The core design of this ecosystem is to treat each experiment as a standalone structured folder, which start with a timestamp as a unique identifier.
-    - Adding `--exportonnx` flag to the `play.py` script will export the policy as an ONNX model. After that, you should directly copy the logdir to the robot computer and use the `instinct_onboard` workflow to run the policy on the real robot.
+The original framework, structure, and upstream code come from Project Instinct's InstinctLab repository. This repository is a modified derivative focused on H1 support.
 
-**Keywords:** extension, template, isaaclab
+## License
 
-## Warning
-This codebase is under [CC BY-NC 4.0 license](LICENSE), with inherited license in IsaacLab. You may not use the material for commercial purposes, e.g., to make demos to advertise your commercial products or wrap the code for your own commercial purposes.
+This repository remains subject to the original project license and any inherited upstream licensing terms. See [LICENSE](LICENSE).
 
-## Contributing
-See our [Contributor Agreement](CONTRIBUTOR_AGREEMENT.md) for contribution guidelines. By contributing or submitting a pull request, you agree to transfer copyright ownership of your contributions to the project maintainers.
+## H1 Quick Start
 
-See [CONTRIBUTORS.md](CONTRIBUTORS.md) for a list of acknowledged contributors.
-
-## Installation
-
-- Install Isaac Lab by following the [installation guide](https://isaac-sim.github.io/IsaacLab/main/source/setup/installation/index.html) and **Switch to 5.1.0 version**. We recommend using the conda installation as it simplifies calling Python scripts from the terminal. At the time of release, the IsaacLab commit we are using is `37ddf626871758333d6ed89cf64ad702aef127d0` on Jan 30 2026.
-
-- Install Instinct-RL by following the [installation guide](https://github.com/project-instinct/instinct_rl/blob/main/README.md).
-    TL; DR;
-    ```bash
-    git clone https://github.com/project-instinct/instinct_rl.git
-    python -m pip install -e instinct_rl
-    ```
-
-- Clone this repository separately from the Isaac Lab installation (i.e. outside the `IsaacLab` directory):
-
-    ```bash
-    # Option 1: HTTPS
-    git clone https://github.com/project-instinct/instinctlab.git
-
-    # Option 2: SSH
-    git clone git@github.com:project-instinct/instinctlab.git
-    ```
-
-- Using a python interpreter that has Isaac Lab installed, install the library
-
-    ```bash
-    python -m pip install -e source/instinctlab
-    ```
-
-- To run with `instinct-rl`, you can use the following command after installing [instinct-rl](https://github.com/project-instinct/instinct_rl):
-
-    ```bash
-    python scripts/instinct_rl/train.py --task=Instinct-Shadowing-WholeBody-Plane-G1-Play-v0 --headless
-    ```
-
-## H1 Locomotion Quick Start
-
-- Train H1 flat locomotion headless:
-
-        ```bash
-        python scripts/instinct_rl/train.py \
-            --headless \
-            --task=Instinct-Locomotion-Flat-H1-v0 \
-            --num_envs=1024 \
-            --max_iterations=5000 \
-            --experiment_name=locomotion_h1_3_22 \
-            --run_name=flat_v0_video \
-            --video --video_interval=2000 --video_length=300
-        ```
-
-- Visualize H1 training with fewer environments for easier inspection:
-
-        ```bash
-        python scripts/instinct_rl/train.py \
-            --task=Instinct-Locomotion-Flat-H1-v0 \
-            --num_envs=16 \
-            --max_iterations=5000 \
-            --experiment_name=locomotion_h1_3_22 \
-            --run_name=flat_v0_video \
-            --video --video_interval=2000 --video_length=300
-        ```
-
-- Play a trained H1 checkpoint:
-
-        ```bash
-        python scripts/instinct_rl/play.py \
-            --task=Instinct-Locomotion-Flat-H1-Play-v0 \
-            --num_envs=1 \
-            --load_run=/path/to/h1_locomotion_flat/<run_dir> \
-            --checkpoint=model_5000.pt
-        ```
-
-- Note: H1 uses a local-path URDF variant for visualization so meshes resolve correctly without a ROS package mapping.
-
-## Documentation of Critical Components
-
-- [Instinct-RL Documentation](https://github.com/project-instinct/instinct_rl/blob/main/README.md)
-- [InstinctLab Documentation](https://github.com/project-instinct/instinctlab/blob/main/DOCS.md)
-
-### Set up IDE (Optional)
-
-To setup the IDE, please follow these instructions:
-
-- Run VSCode Tasks, by pressing `Ctrl+Shift+P`, selecting `Tasks: Run Task` and running the `setup_python_env` in the drop down menu. When running this task, you will be prompted to add the absolute path to your Isaac Sim installation.
-
-If everything executes correctly, it should create a file .python.env in the `.vscode` directory. The file contains the python paths to all the extensions provided by Isaac Sim and Omniverse. This helps in indexing all the python modules for intelligent suggestions while writing code.
-
-
-## Code formatting
-
-We have a pre-commit template to automatically format your code.
-To install pre-commit:
+Train H1 flat locomotion headless:
 
 ```bash
-pip install pre-commit
+python scripts/instinct_rl/train.py \
+    --headless \
+    --task=Instinct-Locomotion-Flat-H1-v0 \
+    --num_envs=1024 \
+    --max_iterations=5000 \
+    --experiment_name=locomotion_h1_3_22 \
+    --run_name=flat_v0_video \
+    --video --video_interval=2000 --video_length=300
 ```
 
-Then you can run pre-commit with:
+Visualize H1 training:
 
 ```bash
-pre-commit run --all-files
+python scripts/instinct_rl/train.py \
+    --task=Instinct-Locomotion-Flat-H1-v0 \
+    --num_envs=16 \
+    --max_iterations=5000 \
+    --experiment_name=locomotion_h1_3_22 \
+    --run_name=flat_v0_video \
+    --video --video_interval=2000 --video_length=300
 ```
 
-To make the `pre-commit` run automatically on every commit, you can use the following command in your repository:
+Play a trained H1 checkpoint:
 
 ```bash
-pre-commit install
+python scripts/instinct_rl/play.py \
+    --task=Instinct-Locomotion-Flat-H1-Play-v0 \
+    --num_envs=1 \
+    --load_run=/path/to/h1_locomotion_flat/<run_dir> \
+    --checkpoint=model_5000.pt
 ```
 
-## Train your own projects
+## Notes
 
-***To preserve your code development and progress. PLEASE create your own repository as an individual project by referring to https://isaac-sim.github.io/IsaacLab/main/source/overview/own-project/index.html***
-
-And copy `scripts/instinct_rl` to your own repository.
-
-### Or you are just to stubborn and want to fork and directly modify the code in this repo.
-
-- Please create a new folder in the `source/instinctlab/instinctlab/tasks` directory. The name of the folder should be your project name. Inside the folder, DO add `__init__.py` in each level of the subfolders. (Many people tend to forget this step and could not find the supposely registered tasks.)
-
-- We inherit the manager based RL env from IsaacLab to add new features. DO use `instinctlab.envs:InstinctRlEnv` as the entry_point in the `gym.register` call. For example, if you want to add a new task, you can use the following code:
-
-```python
-import gymnasium as gym
-from . import agents
-task_entry = "instinctlab.tasks.shadowing.perceptive.config.g1"
-gym.register(
-    id="Instinct-Perceptive-Shadowing-G1-Play-v0",
-    entry_point="instinctlab.envs:InstinctRlEnv",
-    disable_env_checker=True,
-    kwargs={
-        "env_cfg_entry_point": f"{__name__}.perceptive_shadowing_cfg:G1PerceptiveShadowingEnvCfg_PLAY",
-        "instinct_rl_cfg_entry_point": f"{agents.__name__}.instinct_rl_ppo_cfg:G1PerceptiveShadowingPPORunnerCfg",
-    },
-)
-```
-
-## Troubleshooting
-
-### Pylance Missing Indexing of Extensions
-
-In some VsCode versions, the indexing of part of the extensions is missing. In this case, add the path to your extension in `.vscode/settings.json` under the key `"python.analysis.extraPaths"`.
-
-```json
-{
-    "python.analysis.extraPaths": [
-        "<path-to-ext-repo>/source/instinctlab"
-    ]
-}
-```
+- The H1 visualization path uses a local-path URDF variant so mesh assets resolve correctly in Isaac Sim.
+- If you publish this repository, keep the attribution and license files intact.
