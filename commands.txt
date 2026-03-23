@@ -1,0 +1,49 @@
+
+train:
+
+1.parkour:
+
+python scripts/instinct_rl/train.py --headless --task=Instinct-Parkour-Target-Amp-G1-v0 \
+--num_envs=1024 --max_iterations=5000 --experiment_name=parkour_g1_3_16 \
+--run_name=v0_baseline_video \
+--video --video_interval=2000 --video_length=300
+
+2.locomotion:
+
+python scripts/instinct_rl/train.py \
+  --headless \
+  --task=Instinct-Locomotion-Flat-G1-v0 \
+  --num_envs=1024 \
+  --max_iterations=5000 \
+  --experiment_name=locomotion_g1_3_16 \
+  --run_name=flat_v0_video \
+  --video --video_interval=2000 --video_length=300
+
+
+python scripts/instinct_rl/train.py \
+  --headless \
+  --task=Instinct-Locomotion-Flat-H1-v0 \
+  --num_envs=1024 \
+  --max_iterations=5000 \
+  --experiment_name=locomotion_h1_3_22 \
+  --run_name=flat_v0_video \
+  --video --video_interval=2000 --video_length=300
+
+python scripts/instinct_rl/train.py \
+  --task=Instinct-Locomotion-Flat-H1-v0 \
+  --num_envs=16 \
+  --max_iterations=5000 \
+  --experiment_name=locomotion_h1_3_16 \
+  --run_name=flat_v0_video \
+  --video --video_interval=2000 --video_length=300
+
+
+play:
+
+
+python scripts/instinct_rl/play.py \
+  --task=Instinct-Locomotion-Flat-H1-Play-v0 \
+  --num_envs=1 \
+  --load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_locomotion_flat/20260322_214929_H1Flat_feetAirTime1.00_standStill0.80_actionRate0.05_jointDeviationKnee0.05_flat_v0_video \
+  --checkpoint=model_5000.pt
+
