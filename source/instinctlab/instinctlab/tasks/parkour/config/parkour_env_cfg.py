@@ -23,7 +23,6 @@ from isaaclab.utils.noise import AdditiveUniformNoiseCfg as Unoise
 import instinctlab.envs.mdp as instinct_mdp
 import instinctlab.tasks.parkour.mdp as mdp
 import instinctlab.terrains as terrain_gen
-from instinctlab.assets.unitree_g1 import beyondmimic_action_scale
 from instinctlab.managers import MultiRewardCfg
 from instinctlab.motion_reference import MotionReferenceManagerCfg
 from instinctlab.sensors import Grid3dPointsGeneratorCfg, NoisyGroupedRayCasterCameraCfg, VolumePointsCfg
@@ -335,7 +334,7 @@ class SceneCfg(InteractiveSceneCfg):
     )
     contact_forces = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True)
     leg_volume_points = VolumePointsCfg(
-        prim_path="{ENV_REGEX_NS}/Robot/.*_ankle_roll_link",
+        prim_path="{ENV_REGEX_NS}/Robot/.*_ankle.*_link",
         points_generator=Grid3dPointsGeneratorCfg(
             x_min=-0.025,
             x_max=0.12,
@@ -610,7 +609,7 @@ class ActionsCfg:
     """Action specifications for the MDP."""
 
     joint_pos = mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=[".*"], scale=beyondmimic_action_scale, use_default_offset=True
+        asset_name="robot", joint_names=[".*"], scale=1.0, use_default_offset=True
     )
 
 
@@ -651,7 +650,7 @@ class CommandsCfg:
 
 
 @configclass
-class G1Rewards:
+class ParkourRewards:
     """Reward terms for the MDP."""
 
     # Task rewards
@@ -681,7 +680,7 @@ class G1Rewards:
         weight=0.5,
         params={
             "command_name": "base_velocity",
-            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle_roll_link"),
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle.*_link"),
             "vel_threshold": 0.15,
         },
     )
@@ -689,8 +688,8 @@ class G1Rewards:
         func=mdp.contact_slide,
         weight=-0.4,
         params={
-            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle_roll_link"),
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link"),
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle.*_link"),
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle.*_link"),
             "threshold": 1.0,
         },
     )
@@ -724,18 +723,18 @@ class G1Rewards:
         func=mdp.feet_orientation_contact,
         weight=-0.4,
         params={
-            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle_roll_link"),
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link"),
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle.*_link"),
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle.*_link"),
         },
     )
     feet_at_plane = RewTerm(
         func=mdp.feet_at_plane,
         weight=-0.1,
         params={
-            "contact_sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle_roll_link"),
+            "contact_sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle.*_link"),
             "left_height_scanner_cfg": SceneEntityCfg("left_height_scanner"),
             "right_height_scanner_cfg": SceneEntityCfg("right_height_scanner"),
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link"),
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle.*_link"),
             "height_offset": 0.035,
         },
     )
@@ -744,7 +743,7 @@ class G1Rewards:
         weight=0.4,
         params={
             "threshold": 0.12,
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle_roll_link"),
+            "asset_cfg": SceneEntityCfg("robot", body_names=".*_ankle.*_link"),
             "std": math.sqrt(0.05),
         },
     )
@@ -761,7 +760,8 @@ class G1Rewards:
         weight=-0.004,
         params={
             "asset_cfg": SceneEntityCfg(
-                "robot", joint_names=[".*_shoulder_.*", ".*_elbow_.*", ".*_wrist.*", "waist_.*"]
+                "robot",
+                joint_names=[".*_shoulder_.*", ".*_elbow_.*", ".*_wrist.*", ".*_hand_joint", "waist_.*", "torso_joint"],
             ),
         },
     )
@@ -789,7 +789,7 @@ class G1Rewards:
         func=mdp.undesired_contacts,
         weight=-1.0,
         params={
-            "sensor_cfg": SceneEntityCfg("contact_forces", body_names="(?!.*_ankle_roll_link).*"),
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names="(?!.*_ankle.*_link).*"),
             "threshold": 1.0,
         },
     )
@@ -797,7 +797,7 @@ class G1Rewards:
 
 @configclass
 class RewardsCfg(MultiRewardCfg):
-    rewards: G1Rewards = G1Rewards()
+    rewards: ParkourRewards = ParkourRewards()
 
 
 @configclass

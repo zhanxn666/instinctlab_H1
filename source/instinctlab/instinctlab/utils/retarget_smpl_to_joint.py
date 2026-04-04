@@ -17,7 +17,8 @@ refer to https://github.com/vchoutas/smplx/blob/main/smplx/joint_names.py for SM
 
 def retarget_smpl_to_h1_joints(
     smpl_poses: torch.Tensor,
-    mixing_hip_waist: bool = True,  # when torso has no pitch/roll motion, mixing hip and waist joint angles
+    hip_waist_mixing: float = 1.0,  # mix torso pitch into hip pitch to match the simplified H1 torso model
+    **kwargs,
 ):
     """Retargetting SMPL motion to H1 motion, can select joint position or link orientation.
     ------
@@ -25,7 +26,6 @@ def retarget_smpl_to_h1_joints(
     - smpl_poses: np.ndarray, shape (N, 24, 3), each vector is a joint axis-angle w.r.t its parent joint.
     - return_link_orientations: bool, whether to return link orientation in base link
     """
-    raise NotImplementedError("This function is not checked with IsaacSim joint order yet.")
     smpl_quats = math_utils.quat_from_angle_axis(
         torch.norm(smpl_poses.view(-1, 3), dim=-1),
         smpl_poses.view(-1, 3),
@@ -50,8 +50,18 @@ def retarget_smpl_to_h1_joints(
         )
     )  # (N, 4)
     hip_pitch_offset, torso_joint, _ = math_utils.euler_xyz_from_quat(pelvis_to_torso_q)  # (N,)
-    if not mixing_hip_waist:
-        hip_pitch_offset[:] = 0
+    hip_pitch_offset = math_utils.wrap_to_pi(hip_pitch_offset)
+    hip_pitch_offset[:] *= hip_waist_mixing
+
+    smpl0_pelvis_q = smpl_quats[:, 0]
+    pelvis_quat = math_utils.quat_mul(
+        smpl0_pelvis_q,
+        math_utils.quat_from_euler_xyz(
+            -torch.ones_like(smpl_poses[:, 0, 0]) * hip_pitch_offset,
+            torch.zeros_like(smpl_poses[:, 0, 0]),
+            torch.zeros_like(smpl_poses[:, 0, 0]),
+        ),
+    )
 
     # get rotation sequence on left hip joints
     left_hip_q = smpl_quats[:, 1]
@@ -129,28 +139,77 @@ def retarget_smpl_to_h1_joints(
     right_elbow_joint = math_utils.wrap_to_pi(right_elbow_joint)
 
     # assemble joints angle sequence
-    robot_joints = torch.zeros((smpl_poses.shape[0], 19))
-    robot_joints[:, 8] = pelvis_to_torso_yaw
-    robot_joints[:, 9] = left_hip_yaw
-    robot_joints[:, 10] = left_hip_roll
-    robot_joints[:, 11] = left_hip_pitch
-    robot_joints[:, 12] = left_knee_joint
-    robot_joints[:, 13] = left_ankle_joint
-    robot_joints[:, 14] = right_hip_yaw
-    robot_joints[:, 15] = right_hip_roll
-    robot_joints[:, 16] = right_hip_pitch
-    robot_joints[:, 17] = right_knee_joint
-    robot_joints[:, 18] = right_ankle_joint
-    robot_joints[:, 0] = left_shoulder_pitch
-    robot_joints[:, 1] = left_shoulder_roll
-    robot_joints[:, 2] = left_shoulder_yaw
-    robot_joints[:, 3] = left_elbow_joint
-    robot_joints[:, 4] = right_shoulder_pitch
-    robot_joints[:, 5] = right_shoulder_roll
-    robot_joints[:, 6] = right_shoulder_yaw
-    robot_joints[:, 7] = right_elbow_joint
+    robot_joints = torch.zeros((smpl_poses.shape[0], 45), device=smpl_poses.device)
+    robot_joints[:, 0] = left_hip_yaw
+    robot_joints[:, 1] = left_hip_roll
+    robot_joints[:, 2] = left_hip_pitch
+    robot_joints[:, 3] = left_knee_joint
+    robot_joints[:, 4] = left_ankle_joint
+    robot_joints[:, 5] = right_hip_yaw
+    robot_joints[:, 6] = right_hip_roll
+    robot_joints[:, 7] = right_hip_pitch
+    robot_joints[:, 8] = right_knee_joint
+    robot_joints[:, 9] = right_ankle_joint
+    robot_joints[:, 10] = pelvis_to_torso_yaw
+    robot_joints[:, 11] = left_shoulder_pitch
+    robot_joints[:, 12] = left_shoulder_roll
+    robot_joints[:, 13] = left_shoulder_yaw
+    robot_joints[:, 14] = left_elbow_joint
+    robot_joints[:, 28] = right_shoulder_pitch
+    robot_joints[:, 29] = right_shoulder_roll
+    robot_joints[:, 30] = right_shoulder_yaw
+    robot_joints[:, 31] = right_elbow_joint
 
-    return robot_joints
+    return robot_joints, pelvis_quat
+
+
+retarget_smpl_to_h1_joints.joint_names = [
+    "left_hip_yaw_joint",
+    "left_hip_roll_joint",
+    "left_hip_pitch_joint",
+    "left_knee_joint",
+    "left_ankle_joint",
+    "right_hip_yaw_joint",
+    "right_hip_roll_joint",
+    "right_hip_pitch_joint",
+    "right_knee_joint",
+    "right_ankle_joint",
+    "torso_joint",
+    "left_shoulder_pitch_joint",
+    "left_shoulder_roll_joint",
+    "left_shoulder_yaw_joint",
+    "left_elbow_joint",
+    "left_hand_joint",
+    "L_thumb_proximal_yaw_joint",
+    "L_thumb_proximal_pitch_joint",
+    "L_thumb_intermediate_joint",
+    "L_thumb_distal_joint",
+    "L_index_proximal_joint",
+    "L_index_intermediate_joint",
+    "L_middle_proximal_joint",
+    "L_middle_intermediate_joint",
+    "L_ring_proximal_joint",
+    "L_ring_intermediate_joint",
+    "L_pinky_proximal_joint",
+    "L_pinky_intermediate_joint",
+    "right_shoulder_pitch_joint",
+    "right_shoulder_roll_joint",
+    "right_shoulder_yaw_joint",
+    "right_elbow_joint",
+    "right_hand_joint",
+    "R_thumb_proximal_yaw_joint",
+    "R_thumb_proximal_pitch_joint",
+    "R_thumb_intermediate_joint",
+    "R_thumb_distal_joint",
+    "R_index_proximal_joint",
+    "R_index_intermediate_joint",
+    "R_middle_proximal_joint",
+    "R_middle_intermediate_joint",
+    "R_ring_proximal_joint",
+    "R_ring_intermediate_joint",
+    "R_pinky_proximal_joint",
+    "R_pinky_intermediate_joint",
+]
 
 
 def retarget_smpl_to_g1_joints(

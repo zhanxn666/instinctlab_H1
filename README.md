@@ -8,6 +8,8 @@ This codebase keeps the original InstinctLab foundation and adds my ongoing H1-r
 
 - H1 45-DoF asset integration
 - H1 flat locomotion task configuration
+- H1 parkour task configuration and registration
+- H1 SMPL-to-joint retargeting for parkour AMP motions
 - H1 train and play task registration
 - H1 visualization fixes for local URDF mesh loading
 
@@ -58,7 +60,34 @@ python scripts/instinct_rl/play.py \
     --checkpoint=model_5000.pt
 ```
 
+Train H1 parkour headless:
+
+```bash
+python scripts/instinct_rl/train.py \
+    --headless \
+    --task=Instinct-Parkour-Target-Amp-H1-v0 \
+    --num_envs=1024 \
+    --max_iterations=5000 \
+    --experiment_name=parkour_h1_4_4 \
+    --run_name=v0_baseline_video \
+    --video --video_interval=2000 --video_length=300
+```
+
+Visualize H1 parkour training:
+
+```bash
+python scripts/instinct_rl/train.py \
+    --task=Instinct-Parkour-Target-Amp-H1-v0 \
+    --num_envs=1 \
+    --max_iterations=500 \
+    --experiment_name=parkour_h1_4_4 \
+    --run_name=v0_baseline_video \
+    --video --video_interval=2000 --video_length=300
+```
+
 ## Notes
 
 - The H1 visualization path uses a local-path URDF variant so mesh assets resolve correctly in Isaac Sim.
+- H1 parkour support adds a dedicated `tasks/parkour/config/h1/` overlay, H1-specific motion-reference settings, and H1 camera prim-path fixes for Isaac Sim.
+- The parkour terrain generator intentionally creates walled terrain cells; this is expected in visual runs and not a rendering bug.
 - If you publish this repository, keep the attribution and license files intact.
