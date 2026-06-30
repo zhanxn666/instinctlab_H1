@@ -13,7 +13,7 @@ from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sensors import ContactSensorCfg, RayCasterCfg, patterns
+from isaaclab.sensors import CameraCfg, ContactSensorCfg, RayCasterCfg, patterns
 from isaaclab.sensors.ray_caster.patterns import PinholeCameraPatternCfg
 from isaaclab.terrains import FlatPatchSamplingCfg, TerrainGeneratorCfg
 from isaaclab.utils import configclass
@@ -24,6 +24,8 @@ import instinctlab.envs.mdp as instinct_mdp
 import instinctlab.tasks.parkour.mdp as mdp
 import instinctlab.terrains as terrain_gen
 from instinctlab.managers import MultiRewardCfg
+from instinctlab.monitors import MonitorTermCfg
+from instinctlab.monitors.monitors import FootholdStatMonitorTerm, ParkourProgressMonitorTerm
 from instinctlab.motion_reference import MotionReferenceManagerCfg
 from instinctlab.sensors import Grid3dPointsGeneratorCfg, NoisyGroupedRayCasterCameraCfg, VolumePointsCfg
 from instinctlab.terrains import GreedyconcatEdgeCylinderCfg, TerrainImporterCfg
@@ -393,6 +395,19 @@ class SceneCfg(InteractiveSceneCfg):
         },
         data_histories={"distance_to_image_plane_noised": 37},
     )
+    # rgb_camera = CameraCfg(
+    #     prim_path="{ENV_REGEX_NS}/Robot/torso_link/d435_rgb_module_link/rgb_camera",
+    #     spawn=sim_utils.PinholeCameraCfg(
+    #         focal_length=1.0,
+    #         horizontal_aperture=2 * math.tan(math.radians(87) / 2),
+    #         clipping_range=(0.1, 20.0),
+    #     ),
+    #     offset=CameraCfg.OffsetCfg(pos=(0.0, 0.0, 0.0), rot=(1.0, 0.0, 0.0, 0.0)),
+    #     height=360,
+    #     width=640,
+    #     data_types=["rgb"],
+    #     update_period=0.02,
+    # )
     # lights
     sky_light = AssetBaseCfg(
         prim_path="/World/skyLight",
@@ -675,6 +690,28 @@ class ParkourRewards:
             "sensor_cfg": SceneEntityCfg("leg_volume_points"),
         },
     )
+    # ── BeamDojo-style foothold rewards (disabled by default; enable in stair configs) ──
+    # Continuous safe-ratio version (main): penalty = Σ C_i · unsafe_ratio_i
+    foothold = RewTerm(
+        func=mdp.foothold,
+        weight=0.0,  # disabled by default (baseline-safe); set to ~ -0.05 for stair tasks
+        params={
+            "volume_points_cfg": SceneEntityCfg("leg_volume_points"),
+            "contact_forces_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle.*_link"),
+            "epsilon": 0.005,
+        },
+    )
+    # Coarse-threshold version (ablation only): binary penalty when unsafe_ratio >= p%
+    foothold_coarse = RewTerm(
+        func=mdp.foothold_coarse,
+        weight=0.0,  # disabled by default; ablation-only, set to ~ -0.05 to compare with continuous
+        params={
+            "volume_points_cfg": SceneEntityCfg("leg_volume_points"),
+            "contact_forces_cfg": SceneEntityCfg("contact_forces", body_names=".*_ankle.*_link"),
+            "epsilon": 0.005,
+            "unsafe_ratio_threshold": 0.3,
+        },
+    )
     feet_air_time = RewTerm(
         func=mdp.feet_air_time,
         weight=0.5,
@@ -888,7 +925,19 @@ class CurriculumCfg:
 
 @configclass
 class MonitorCfg:
-    pass
+    """Monitor terms for logging additional statistics."""
+
+    parkour_progress = MonitorTermCfg(
+        func=ParkourProgressMonitorTerm,
+        params={
+            "min_upward_dist": 0.5,    # metres of Z-axis climb to count as stair success
+            "success_rate_window": 100,
+        },
+    )
+    foothold_stat = MonitorTermCfg(
+        func=FootholdStatMonitorTerm,
+        params={},
+    )
 
 
 ##

@@ -27,7 +27,7 @@ _default_motion_selection_file = os.path.join(
     _repo_root,
     "data",
     "AMASS_selections",
-    "parkour_motion_without_run.yaml",
+    "h1_smooth_walk_only.yaml",
 )
 
 H1_CFG = copy.deepcopy(H1_45DOF_POPSICLE_CFG)
@@ -101,8 +101,9 @@ class H1ParkourRoughEnvCfg(ParkourEnvCfg):
         super().__post_init__()
         self.viewer = ViewerCfg(
             eye=[8.0, 8.0, 6.0],
-            lookat=[0.0, 0.0, 0.0],
-            origin_type="world",
+            origin_type="asset_root",
+            env_index=0,
+            asset_name="robot",
         )
         self.scene.terrain.terrain_generator = ROUGH_TERRAINS_CFG
         self.scene.robot = H1_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
@@ -160,8 +161,9 @@ class H1ParkourRoughEnvCfg_PLAY(H1ParkourRoughEnvCfg):
         self.scene.num_envs = 10
         self.viewer = ViewerCfg(
             eye=[8.0, 8.0, 6.0],
-            lookat=[0.0, 0.0, 0.0],
-            origin_type="world",
+            origin_type="asset_root",
+            env_index=0,
+            asset_name="robot",
         )
 
         self.scene.env_spacing = 2.5

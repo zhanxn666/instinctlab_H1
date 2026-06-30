@@ -6,6 +6,8 @@ import argparse
 import subprocess
 import sys
 
+import imageio.v2 as imageio
+
 from isaaclab.app import AppLauncher
 
 # local imports
@@ -181,6 +183,7 @@ def main():
     # reset environment
     obs, _ = env.get_observations()
     timestep = 0
+    rgb_video_frames = []
     # simulate environment
     while simulation_app.is_running():
         # run everything in inference mode
@@ -191,6 +194,12 @@ def main():
                 actions[:] = 0.0
             # env stepping
             obs, rewards, dones, infos = env.step(actions)
+            if timestep % 10 == 0: print(f"Timestep {timestep}: Max action range: {actions.abs().max().item():.3f}, Mean commands: {env.unwrapped.command_manager.get_command('base_velocity').abs().mean().item():.3f}")
+            if args_cli.video and timestep >= args_cli.video_start_step and hasattr(env.unwrapped.scene, "rgb_camera"):
+                rgb_frame = env.unwrapped.scene["rgb_camera"].data.output["rgb"][0].detach().cpu().numpy()
+                if rgb_frame.dtype != np.uint8:
+                    rgb_frame = np.clip(rgb_frame, 0.0, 255.0).astype(np.uint8)
+                rgb_video_frames.append(rgb_frame)
         timestep += 1
 
         # override reward terms if auxiliary reward is enabled
@@ -211,6 +220,16 @@ def main():
     env.close()
 
     if args_cli.video:
+        if rgb_video_frames:
+            rgb_video_path = os.path.join(
+                log_dir,
+                "videos",
+                "play",
+                f"model_{resume_path.split('_')[-1].split('.')[0]}-rgb_mount.mp4",
+            )
+            os.makedirs(os.path.dirname(rgb_video_path), exist_ok=True)
+            imageio.mimwrite(rgb_video_path, rgb_video_frames, fps=50)
+            print(f"[INFO] Saved mounted RGB camera video to: {rgb_video_path}")
         subprocess.run(
             [
                 "code",

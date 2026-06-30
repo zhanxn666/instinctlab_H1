@@ -4,8 +4,9 @@
 
 import argparse
 import os
-import subprocess
 import sys
+
+import imageio.v2 as imageio
 
 sys.path.append(os.path.join(os.getcwd(), "scripts", "instinct_rl"))
 
@@ -55,20 +56,25 @@ simulation_app = app_launcher.app
 import gymnasium as gym
 import torch
 
-import carb.input
-import omni.appwindow
-from carb.input import KeyboardEventType
 from instinct_rl.runners import OnPolicyRunner
 from instinct_rl.utils.utils import get_obs_slice, get_subobs_by_components, get_subobs_size
 
 from isaaclab.envs import DirectMARLEnv, multi_agent_to_single_agent
-from isaaclab.utils.dict import print_dict
 from isaaclab.utils.io import load_pickle, load_yaml
 from isaaclab_tasks.utils import get_checkpoint_path, parse_env_cfg
 
 # Import extensions to set up environment tasks
 from instinctlab.utils.wrappers import InstinctRlVecEnvWrapper
 from instinctlab.utils.wrappers.instinct_rl import InstinctRlOnPolicyRunnerCfg
+
+try:
+    import carb.input
+    import omni.appwindow
+    from carb.input import KeyboardEventType
+except ModuleNotFoundError:
+    carb = None
+    omni = None
+    KeyboardEventType = None
 
 # wait for attach if in debug mode
 if args_cli.debug:
@@ -122,23 +128,16 @@ def main():
         agent_cfg_dict = agent_cfg.to_dict()
 
     if args_cli.keyboard_control:
+        if carb is None or omni is None or KeyboardEventType is None:
+            raise RuntimeError(
+                "--keyboard_control requires Isaac Sim GUI modules (carb.input and omni.appwindow). "
+                "Disable --keyboard_control for headless ONNX export or run with a GUI-enabled Isaac Sim build."
+            )
         env_cfg.scene.num_envs = 1
         env_cfg.episode_length_s = 1e10
 
     # create isaac environment
-    env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
-    # wrap for video recording
-    if args_cli.video:
-        video_kwargs = {
-            "video_folder": os.path.join(log_dir, "videos", "play"),
-            "step_trigger": lambda step: step == args_cli.video_start_step,
-            "video_length": args_cli.video_length,
-            "disable_logger": True,
-            "name_prefix": f"model_{resume_path.split('_')[-1].split('.')[0]}",
-        }
-        print("[INFO] Recording videos during playing.")
-        print_dict(video_kwargs, nesting=4)
-        env = gym.wrappers.RecordVideo(env, **video_kwargs)
+    env = gym.make(args_cli.task, cfg=env_cfg, render_mode=None)
 
     # convert to single-agent instance if required by the RL algorithm
     if isinstance(env.unwrapped, DirectMARLEnv):
@@ -220,14 +219,16 @@ def main():
             if e.type == KeyboardEventType.KEY_PRESS or e.type == KeyboardEventType.KEY_REPEAT:
                 override_command[:] = 0.0
 
-    app_window = omni.appwindow.get_default_app_window()
-    keyboard = app_window.get_keyboard()
-    input = carb.input.acquire_input_interface()
-    input.subscribe_to_keyboard_events(keyboard, on_keyboard_input)
+    if args_cli.keyboard_control:
+        app_window = omni.appwindow.get_default_app_window()
+        keyboard = app_window.get_keyboard()
+        input = carb.input.acquire_input_interface()
+        input.subscribe_to_keyboard_events(keyboard, on_keyboard_input)
 
     # reset environment
     obs, _ = env.get_observations()
     timestep = 0
+    rgb_video_frames = []
     # simulate environment
     while simulation_app.is_running():
         # run everything in inference mode
@@ -249,6 +250,9 @@ def main():
                 actions[:] = 0.0
             # env stepping
             obs, rewards, dones, infos = env.step(actions)
+            if args_cli.video and timestep >= args_cli.video_start_step and hasattr(env.unwrapped.scene, "rgb_camera"):
+                rgb_frame = env.unwrapped.scene["rgb_camera"].data.output["rgb"][0].detach().cpu().numpy()
+                rgb_video_frames.append(rgb_frame)
         timestep += 1
 
         # exit the loop if video_length is meet
@@ -260,14 +264,16 @@ def main():
     # close the simulator
     env.close()
 
-    if args_cli.video:
-        subprocess.run(
-            [
-                "code",
-                "-r",
-                os.path.join(log_dir, "videos", "play", f"model_{resume_path.split('_')[-1].split('.')[0]}-step-0.mp4"),
-            ]
+    if args_cli.video and rgb_video_frames:
+        rgb_video_path = os.path.join(
+            log_dir,
+            "videos",
+            "play",
+            f"model_{resume_path.split('_')[-1].split('.')[0]}-rgb_mount.mp4",
         )
+        os.makedirs(os.path.dirname(rgb_video_path), exist_ok=True)
+        imageio.mimwrite(rgb_video_path, rgb_video_frames, fps=50)
+        print(f"[INFO] Saved RGB camera video to: {rgb_video_path}")
 
 
 if __name__ == "__main__":

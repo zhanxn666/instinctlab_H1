@@ -623,7 +623,7 @@ class MotionReferenceManager(SensorBase):
         # wait for events to match with the entities in the scene.
 
     def _initialize_robot_kinematics(self):
-        with open(self.cfg.robot_model_path) as f:
+        with open(self.cfg.robot_model_path, "rb") as f:
             self._robot_kinematics_chain = pk.build_chain_from_urdf(f.read()).to(dtype=torch.float, device=self.device)
         # joint_pos_pk = joint_pos_isaac[_joint_order_isaac_to_pk]
         self._joint_order_isaac_to_pk = torch.ones(self._view.max_dofs, device=self.device, dtype=torch.long) * -1

@@ -112,6 +112,25 @@ class MonitorManager(ManagerBase):
     Operations
     """
 
+    def _resolve_terms_callback(self, event):
+        """Extend base class callback to also update self._terms with instantiated objects.
+
+        The base class ``_resolve_terms_callback`` replaces ``term_cfg.func`` (a class)
+        with an instance when the simulation starts playing.  However ``self._terms``
+        was populated during ``_prepare_terms`` with the *class* reference, which is
+        now stale.  We refresh ``self._terms`` here so that ``update()`` / ``reset()``
+        operate on live instances.
+        """
+        super()._resolve_terms_callback(event)
+        # Re-populate self._terms from cfg so that instantiated objects are used.
+        if isinstance(self.cfg, dict):
+            cfg_items = self.cfg.items()
+        else:
+            cfg_items = self.cfg.__dict__.items()
+        for term_name, term_cfg in cfg_items:
+            if term_name in self._terms and term_cfg is not None:
+                self._terms[term_name] = term_cfg.func
+
     def update(self, *args, dt, **kwargs):
         monitor_infos = dict()
         for term_name, term in self._terms.items():

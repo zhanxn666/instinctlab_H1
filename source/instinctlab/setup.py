@@ -13,14 +13,15 @@ EXTENSION_TOML_DATA = toml.load(os.path.join(EXTENSION_PATH, "config", "extensio
 # Minimum dependencies required prior to installation
 INSTALL_REQUIRES = [
     # NOTE: Add dependencies
+    "numpy<2",
     "psutil",
     "pytorch_kinematics",
     "joblib",
     "debugpy",
     "snakeviz",
-    "trimesh[all]",
+    "trimesh",
     "scikit-learn",
-    "opencv-python",
+    "opencv-python<4.12",
     "pyvista",
 ]
 

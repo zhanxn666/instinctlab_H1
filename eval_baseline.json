@@ -1,0 +1,156 @@
+{
+  "config": {
+    "checkpoint": "/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260605_103828_baseline_v2_offical_motion_resume_from20260604_184153/model_24000.pt",
+    "foothold_mode": "none",
+    "num_envs": 1024,
+    "num_steps": 10000,
+    "seed": 42,
+    "task": "Instinct-Parkour-Target-Amp-H1-19DoF-v0"
+  },
+  "rollout_stats": {
+    "total_episodes": 11594,
+    "elapsed_seconds": 1296.7484493255615,
+    "steps_per_second": 7.71159588060506
+  },
+  "success_rate": {
+    "overall": {
+      "total_episodes": 11594,
+      "success": 7567,
+      "fall": 1777,
+      "timeout": 9816,
+      "out_of_bounds": 1,
+      "success_rate": 0.6526651716405037,
+      "fall_rate": 0.1532689322063136,
+      "timeout_rate": 0.846644816284285
+    },
+    "terrain/pyramid_stairs": {
+      "total": 520,
+      "success": 510,
+      "fall": 0,
+      "timeout": 520,
+      "out_of_bounds": 0,
+      "success_rate": 0.9807692307692307,
+      "fall_rate": 0.0,
+      "timeout_rate": 1.0
+    },
+    "terrain/pyramid_stairs_inv": {
+      "total": 510,
+      "success": 17,
+      "fall": 0,
+      "timeout": 510,
+      "out_of_bounds": 0,
+      "success_rate": 0.03333333333333333,
+      "fall_rate": 0.0,
+      "timeout_rate": 1.0
+    },
+    "terrain/unknown": {
+      "total": 10564,
+      "success": 7040,
+      "fall": 1777,
+      "timeout": 8786,
+      "out_of_bounds": 1,
+      "success_rate": 0.6664142370314274,
+      "fall_rate": 0.16821279818250662,
+      "timeout_rate": 0.8316925407042787
+    }
+  },
+  "landing_area": {
+    "overall/mean_landing_area": 0.0,
+    "overall/std_landing_area": 0.0,
+    "terrain/pyramid_stairs/mean_landing_area": 0.0,
+    "terrain/pyramid_stairs/std_landing_area": 0.0,
+    "terrain/pyramid_stairs/count_landing_area": 520,
+    "terrain/pyramid_stairs_inv/mean_landing_area": 0.0,
+    "terrain/pyramid_stairs_inv/std_landing_area": 0.0,
+    "terrain/pyramid_stairs_inv/count_landing_area": 510
+  },
+  "paper_table": {
+    "Ascent": {
+      "total": 520,
+      "success": 510,
+      "fall": 0,
+      "landing_sum": 0.0,
+      "landing_count": 0,
+      "success_rate": 0.9807692307692307,
+      "fall_rate": 0.0,
+      "mean_landing_area": 0.0
+    },
+    "Descent": {
+      "total": 510,
+      "success": 17,
+      "fall": 0,
+      "landing_sum": 0.0,
+      "landing_count": 0,
+      "success_rate": 0.03333333333333333,
+      "fall_rate": 0.0,
+      "mean_landing_area": 0.0
+    },
+    "Other": {
+      "total": 10564,
+      "success": 7040,
+      "fall": 1777,
+      "landing_sum": 0.0,
+      "landing_count": 0,
+      "success_rate": 0.6664142370314274,
+      "fall_rate": 0.16821279818250662,
+      "mean_landing_area": 0.0
+    }
+  },
+  "failure_analysis": {
+    "failure_by_terrain": {
+      "unknown": {
+        "total_episodes": 10564,
+        "failure_count": 3524,
+        "failure_rate": 0.3335857629685725,
+        "mean_landing_area_on_failure": 0.0
+      },
+      "pyramid_stairs": {
+        "total_episodes": 520,
+        "failure_count": 10,
+        "failure_rate": 0.019230769230769232,
+        "mean_landing_area_on_failure": 0.0
+      },
+      "pyramid_stairs_inv": {
+        "total_episodes": 510,
+        "failure_count": 493,
+        "failure_rate": 0.9666666666666667,
+        "mean_landing_area_on_failure": 0.0
+      }
+    },
+    "failure_by_reason": {
+      "root_height": 1204,
+      "base_contact": 73,
+      "bad_orientation": 500,
+      "time_out": 2250
+    },
+    "worst_terrains": [
+      [
+        "pyramid_stairs_inv",
+        {
+          "total_episodes": 510,
+          "failure_count": 493,
+          "failure_rate": 0.9666666666666667,
+          "mean_landing_area_on_failure": 0.0
+        }
+      ],
+      [
+        "unknown",
+        {
+          "total_episodes": 10564,
+          "failure_count": 3524,
+          "failure_rate": 0.3335857629685725,
+          "mean_landing_area_on_failure": 0.0
+        }
+      ],
+      [
+        "pyramid_stairs",
+        {
+          "total_episodes": 520,
+          "failure_count": 10,
+          "failure_rate": 0.019230769230769232,
+          "mean_landing_area_on_failure": 0.0
+        }
+      ]
+    ]
+  }
+}

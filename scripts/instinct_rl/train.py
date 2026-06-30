@@ -8,9 +8,11 @@
 """Launch Isaac Sim Simulator first."""
 
 import argparse
+import csv
 import multiprocessing as mp
 import os
 import sys
+from pathlib import Path
 
 from isaaclab.app import AppLauncher
 
@@ -42,6 +44,24 @@ parser.add_argument(
     help="Local rank for distributed training. No need to add manually, it will be set automatically in the script.",
 )
 parser.add_argument("--debug", action="store_true", default=False, help="Enable debug mode.")
+parser.add_argument(
+    "--save_commands",
+    action="store_true",
+    default=False,
+    help="Save the base_velocity command trace to a CSV file during training.",
+)
+parser.add_argument(
+    "--command_log_name",
+    type=str,
+    default="base_velocity_commands.csv",
+    help="Filename for the saved command trace under the run directory.",
+)
+parser.add_argument(
+    "--verify-motion-ref",
+    action="store_true",
+    default=False,
+    help="Verify AMP motion reference data on first step (prints joint pos to stdout, then exits).",
+)
 # train.py specific arguments
 parser.add_argument("--cprofile", action="store_true", default=False, help="Enable cProfile.")
 # append Instinct-RL cli arguments
@@ -106,6 +126,136 @@ torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 torch.backends.cudnn.deterministic = False
 torch.backends.cudnn.benchmark = False
+
+
+class CommandHistoryWrapper(gym.Wrapper):
+    """Save a compact base-velocity command trace during training."""
+
+    def __init__(self, env, log_dir: str, file_name: str = "base_velocity_commands.csv"):
+        super().__init__(env)
+        self._command_name = "base_velocity"
+        self._step_idx = 0
+        self._log_path = Path(log_dir) / "commands" / file_name
+        self._log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._log_file = self._log_path.open("w", newline="")
+        self._writer = csv.DictWriter(
+            self._log_file,
+            fieldnames=[
+                "step",
+                "sim_time_s",
+                "env0_lin_vel_x",
+                "env0_lin_vel_y",
+                "env0_ang_vel_z",
+                "mean_lin_vel_x",
+                "mean_lin_vel_y",
+                "mean_ang_vel_z",
+                "mean_lin_vel_xy_norm",
+                "standing_ratio",
+            ],
+        )
+        self._writer.writeheader()
+        print(f"[INFO] Saving command trace to: {self._log_path}")
+
+    def _get_command_snapshot(self):
+        command = self.unwrapped.command_manager.get_command(self._command_name).detach().cpu()
+        if command.ndim == 1:
+            command = command.unsqueeze(0)
+        env0 = command[0]
+        mean_command = command.mean(dim=0)
+        mean_lin_speed = torch.norm(command[:, :2], dim=1).mean()
+        standing_ratio = (
+            (torch.norm(command[:, :2], dim=1) < 1e-6) & (torch.abs(command[:, 2]) < 1e-6)
+        ).float().mean()
+        return {
+            "env0_lin_vel_x": env0[0].item(),
+            "env0_lin_vel_y": env0[1].item(),
+            "env0_ang_vel_z": env0[2].item(),
+            "mean_lin_vel_x": mean_command[0].item(),
+            "mean_lin_vel_y": mean_command[1].item(),
+            "mean_ang_vel_z": mean_command[2].item(),
+            "mean_lin_vel_xy_norm": mean_lin_speed.item(),
+            "standing_ratio": standing_ratio.item(),
+        }
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = super().step(action)
+        command_log = self._get_command_snapshot()
+        command_log["step"] = self._step_idx
+        command_log["sim_time_s"] = self._step_idx * self.unwrapped.step_dt
+        self._writer.writerow(command_log)
+        self._log_file.flush()
+        self._step_idx += 1
+        return obs, reward, terminated, truncated, info
+
+    def close(self):
+        try:
+            if hasattr(self, "_log_file") and not self._log_file.closed:
+                self._log_file.flush()
+                self._log_file.close()
+        finally:
+            return super().close()
+
+
+class MotionRefVerifyWrapper(gym.Wrapper):
+    """One-shot verification: print AMP motion reference joint positions on first step."""
+
+    def __init__(self, env):
+        super().__init__(env)
+        self._checked = False
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = super().step(action)
+        if not self._checked:
+            self._checked = True
+            self._verify_motion_ref()
+        return obs, reward, terminated, truncated, info
+
+    def _verify_motion_ref(self):
+        print("\n" + "=" * 70)
+        print("[MotionRefVerify] Checking AMP motion reference data ...")
+        print("=" * 70)
+        try:
+            mr = self.unwrapped.scene.motion_reference
+            ref = mr.get_init_reference_state(torch.arange(
+                min(8, self.unwrapped.num_envs), device=self.unwrapped.device
+            ))
+            jp = ref.joint_pos  # (num_envs, num_dofs)
+            jv = ref.joint_vel
+
+            print(f"  joint_pos shape: {jp.shape}")
+            print(f"  joint_vel shape: {jv.shape}")
+            print(f"  NaN in joint_pos:  {torch.isnan(jp).any().item()}")
+            print(f"  Inf in joint_pos:  {torch.isinf(jp).any().item()}")
+            print(f"  AllZero joint_pos: {(jp.abs().sum(-1) < 1e-6).float().mean().item():.4f}")
+            print(f"  NaN in joint_vel:  {torch.isnan(jv).any().item()}")
+
+            # Per-env: fraction of DOFs with non-zero values
+            nz_per_env = (jp.abs() > 1e-6).float().mean(dim=-1)
+            print(f"  Non-zero DOF ratio per env (first 8):")
+            for i in range(min(8, jp.shape[0])):
+                flag = "⚠️ ZERO!" if nz_per_env[i] < 0.1 else "✓"
+                print(f"    env {i}: {nz_per_env[i].item():.4f}  {flag}")
+
+            # Check locomotion joints specifically
+            if hasattr(mr, 'isaac_joint_names'):
+                names = mr.isaac_joint_names
+                loco_kw = ['hip', 'knee', 'ankle', 'torso']
+                print(f"\n  Locomotion joints (first 3 envs):")
+                for i in range(min(3, jp.shape[0])):
+                    print(f"    env {i}:")
+                    for j, name in enumerate(names):
+                        if any(k in name for k in loco_kw):
+                            val = jp[i, j].item()
+                            flag = "" if abs(val) > 1e-4 else " ⚠️ ZERO"
+                            print(f"      {name:<30s} = {val:+.6f}{flag}")
+
+            if nz_per_env.mean() > 0.1:
+                print("\n  ✅ Motion reference data is NON-ZERO — AMP pipeline is working.")
+            else:
+                print("\n  ❌ Motion reference data is ALL ZEROS — AMP pipeline is broken!")
+        except Exception as e:
+            print(f"\n  ❌ Error accessing motion reference: {e}")
+        print("=" * 70 + "\n")
 
 
 # set affinity of in multiprocessing
@@ -179,6 +329,34 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         resume_run_name = os.path.basename(os.path.dirname(resume_path))
         log_dir += f"_from{resume_run_name.split('_')[0]}_{resume_run_name.split('_')[1]}"
 
+    # Initialize WandB when requested. This will sync TensorBoard logs to WandB via
+    # `sync_tensorboard=True`. Only initialize on rank 0 in distributed runs.
+    if getattr(agent_cfg, "logger", None) == "wandb":
+        try:
+            import wandb
+        except Exception:
+            wandb = None
+            print("[WARN] WandB requested but not installed. Install `wandb` to enable logging.")
+
+        if wandb is not None:
+            is_rank0 = (not dist.is_initialized()) or (dist.get_rank() == 0)
+            if is_rank0:
+                wandb_init_kwargs = {
+                    "project": agent_cfg.wandb_project if getattr(agent_cfg, "wandb_project", None) else agent_cfg.experiment_name,
+                    "name": os.path.basename(log_dir),
+                    "dir": log_dir,
+                    "sync_tensorboard": True,
+                }
+                if getattr(agent_cfg, "wandb_entity", None):
+                    wandb_init_kwargs["entity"] = agent_cfg.wandb_entity
+                try:
+                    wandb.init(**wandb_init_kwargs)
+                    print(f"[INFO] WandB initialized: {wandb_init_kwargs}")
+                except Exception as e:
+                    print(f"[WARN] WandB init failed: {e}")
+            else:
+                print("[INFO] WandB not initialized on non-zero rank process.")
+
     # create isaac environment
     env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
     # wrap for video recording
@@ -192,6 +370,9 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         print("[INFO] Recording videos during training.")
         print_dict(video_kwargs, nesting=4)
         env = gym.wrappers.RecordVideo(env, **video_kwargs)
+
+    if args_cli.save_commands:
+        env = CommandHistoryWrapper(env, log_dir=log_dir, file_name=args_cli.command_log_name)
 
     # convert to single-agent instance if required by the RL algorithm
     if isinstance(env.unwrapped, DirectMARLEnv):

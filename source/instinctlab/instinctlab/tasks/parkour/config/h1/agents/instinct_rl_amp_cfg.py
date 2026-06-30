@@ -76,7 +76,7 @@ class AmpAlgoCfg(InstinctRlPpoAlgorithmCfg):
 class H1ParkourPPORunnerCfg(InstinctRlOnPolicyRunnerCfg):
     num_steps_per_env = 24
     max_iterations = 30000
-    save_interval = 5000
+    save_interval = 1000
     experiment_name = "h1_parkour"
     resume = False
     load_run = ""

@@ -1,0 +1,75 @@
+# Baseline 评估
+python scripts/instinct_rl/test_hiking.py \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --load_run=/path/to/baseline \
+    --checkpoint=model_19000.pt \
+    --experiment_name=parkour_h1_eval \
+    --run_name=baseline_eval \
+    --output_json=eval_baseline.json
+
+# Foothold 评估
+INSTINCTLAB_FOOTHOLD_MODE=continuous INSTINCTLAB_FOOTHOLD_WEIGHT=-0.03 \
+python scripts/instinct_rl/test_hiking.py \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260611_094138_foothold_continuous_w0.03_resume_from20260608_171559 \
+    --checkpoint=model_24000.pt \
+    --experiment_name=parkour_h1_eval \
+    --run_name=foothold_eval \
+    --output_json=eval_foothold.json
+
+A/B 对比评估（一键运行）
+python scripts/instinct_rl/test_hiking.py \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --compare_baseline=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260604_184153_baseline_v2 \
+    --baseline_checkpoint=model_19000.pt \
+    --compare_ours=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260605_103828_foothold_v2 \
+    --ours_checkpoint=model_19000.pt \
+    --experiment_name=parkour_h1_ab_test \
+    --output_json=eval_ab_comparison.json
+
+多种子聚合（需要外部脚本循环）
+for seed in 42 123 456; do
+    python scripts/instinct_rl/test_hiking.py \
+        --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+        --num_envs=1024 --num_steps=10000 \
+        --load_run=/path/to/model --checkpoint=model_19000.pt \
+        --seed=$seed --output_json=eval_seed${seed}.json
+done
+# 然后用 test_hiking_utils.aggregate_across_seeds() 聚合
+
+
+# 只测试楼梯上坡 + 下坡（标准高度）
+python scripts/instinct_rl/test_hiking.py \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --load_run=/path/to/model --checkpoint=model_19000.pt \
+    --terrain_filter=pyramid_stairs,pyramid_stairs_inv
+
+# 只测试高难度楼梯
+python scripts/instinct_rl/test_hiking.py \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --load_run=/path/to/model --checkpoint=model_19000.pt \
+    --terrain_filter=pyramid_stairs,pyramid_stairs_inv,pyramid_stairs_high,pyramid_stairs_inv_high
+
+# A/B 对比（楼梯 only）
+INSTINCTLAB_FOOTHOLD_MODE=continuous \
+python scripts/instinct_rl/test_hiking.py \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --compare_baseline=/path/to/baseline --baseline_checkpoint=model_19000.pt \
+    --compare_ours=/path/to/foothold --ours_checkpoint=model_19000.pt \
+    --terrain_filter=pyramid_stairs,pyramid_stairs_inv
+
+
+python scripts/instinct_rl/test_hiking.py --headless \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+    --num_envs=1024 --num_steps=10000 \
+    --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260611_094138_foothold_continuous_w0.03_resume_from20260608_171559 \
+    --checkpoint=model_24000.pt \
+    --required_waypoints=1 \
+    --terrain_filter=pyramid_stairs,pyramid_stairs_inv \
+    --output_json=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260611_094138_foothold_continuous_w0.03_resume_from20260608_171559/test/eval_foothold_24k.json

@@ -1,0 +1,83 @@
+# Baseline（无 foothold reward，默认）
+# 不设置任何环境变量
+
+# baseline + foothold (continuous，推荐)
+export INSTINCTLAB_FOOTHOLD_MODE=continuous
+export INSTINCTLAB_FOOTHOLD_WEIGHT=-0.05
+
+# baseline + foothold (coarse threshold，对照)
+export INSTINCTLAB_FOOTHOLD_MODE=coarse
+export INSTINCTLAB_FOOTHOLD_WEIGHT=-0.03
+
+# 强制关闭
+export INSTINCTLAB_FOOTHOLD_MODE=none
+
+
+实验 1：Baseline（无 foothold reward）
+export INSTINCTLAB_FOOTHOLD_MODE=none
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+  --num_envs=1024 \
+  --max_iterations=8000 \
+  --experiment_name=parkour_h1_stair_foothold \
+  --run_name=baseline_v2 \
+  --logger=wandb --log_project_name=parkour_h1_stair
+
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+  --num_envs=1024 \
+  --max_iterations=5000 \
+  --experiment_name=parkour_h1_stair_foothold \
+  --run_name=baseline_v2_offical_motion_resume \
+  --logger=wandb --log_project_name=parkour_h1_stair \
+  --resume \
+  --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260604_184153_baseline_v2_offical_motion_resume_from20260603_222926 \
+  --checkpoint=model_19000.pt
+
+实验 2：Baseline + foothold（连续安全点比例，主方案）
+INSTINCTLAB_FOOTHOLD_MODE=continuous \
+INSTINCTLAB_FOOTHOLD_WEIGHT=-0.03 \
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+  --num_envs=1024 --max_iterations=34000 \
+  --experiment_name=parkour_h1_stair_foothold \
+  --run_name=foothold_continuous_w0.03 \
+  --logger=wandb --log_project_name=parkour_h1_stair
+
+INSTINCTLAB_FOOTHOLD_MODE=continuous \
+INSTINCTLAB_FOOTHOLD_WEIGHT=-0.03 \
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+  --num_envs=1024 \
+  --max_iterations=10000 \
+  --experiment_name=parkour_h1_stair_foothold \
+  --run_name=foothold_continuous_w0.03_resume \
+  --logger=wandb --log_project_name=parkour_h1_stair \
+  --resume \
+  --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260608_171559_foothold_continuous_w0.03 \
+  --checkpoint=model_21000.pt
+
+实验 3：Baseline + foothold coarse（粗粒度阈值，对照）
+INSTINCTLAB_FOOTHOLD_MODE=coarse \
+INSTINCTLAB_FOOTHOLD_WEIGHT=-0.03 \
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-Stair-v0 \
+  --num_envs=1024 --max_iterations=5000 \
+  --experiment_name=parkour_h1_stair_foothold \
+  --run_name=foothold_coarse_w0.03 \
+  --logger=wandb --log_project_name=parkour_h1_stair
+
+
+Play（可视化已有 checkpoint）
+python scripts/instinct_rl/play.py \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-Stair-Play-v0 \
+  --num_envs=1 \
+  --load_run=<your_log_dir> \
+  --checkpoint=model_5000.pt \
+  --video --video_length=300
+
+
+方案	公式	penalty 取值范围	特点
+旧版（深度惩罚）	max(0, depth - ε).mean()	连续，0 ~ 无穷	压得越深罚越多，不区分"轻微越界"和"严重穿透"
+新版连续型（当前主方案）	1 - count(depth ≤ ε) / n	连续，0.0 ~ 1.0	只看不安全点比例，不看深度大小
+粗粒度阈值型（对照）	1{unsafe_ratio ≥ 30%}	离散，0 或 1	超过阈值才罚整只脚

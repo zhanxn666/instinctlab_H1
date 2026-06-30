@@ -3,10 +3,111 @@ train:
 
 1.parkour:
 
+g1:
+
 python scripts/instinct_rl/train.py --headless --task=Instinct-Parkour-Target-Amp-G1-v0 \
---num_envs=1024 --max_iterations=5000 --experiment_name=parkour_g1_3_16 \
+--num_envs=1024 --max_iterations=5000 --experiment_name=parkour_g1_3_27 \
 --run_name=v0_baseline_video \
 --video --video_interval=2000 --video_length=300
+
+python scripts/instinct_rl/train.py --task=Instinct-Parkour-Target-Amp-G1-v0 \
+--num_envs=4 --max_iterations=5000 --experiment_name=parkour_g1_3_27 \
+--run_name=v0_baseline_video \
+--video --video_interval=2000 --video_length=300
+
+h1:
+
+# Train H1 parkour and record RGB videos from the simulator viewer.
+python scripts/instinct_rl/train.py --headless --task=Instinct-Parkour-Target-Amp-H1-v0  \
+--num_envs=512 --max_iterations=5000 --experiment_name=parkour_h1_5_3 \
+--run_name=h1_smooth_walk_only \
+--video --video_interval=3000 --video_length=300 \
+agent.algorithm.learning_rate=3e-4 \
+--logger=wandb --log_project_name=parkour_h1
+
+# Play a trained H1 checkpoint and record RGB video.
+python scripts/instinct_rl/play.py --task=Instinct-Parkour-Target-Amp-H1-Play-v0 \
+--num_envs=1 \
+--load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_parkour/20260420_170900_v0_baseline_video_learning_rate-3e-4_from20260420_092443 \
+--checkpoint=model_8000.pt \
+--video --video_length=300 --video_start_step=0
+
+# give it a lower learning rate since Mean Reward droped after 400k episodes
+
+python scripts/instinct_rl/train.py --headless --task=Instinct-Parkour-Target-Amp-H1-v0  \
+--num_envs=1 --max_iterations=5000 --experiment_name=parkour_h1_5_23 \
+--run_name=h1_smooth_walk_only_nohand
+
+
+#resume
+
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-v0 \
+  --num_envs=1024 \
+  --max_iterations=3000 \
+  --experiment_name=parkour_h1_4_20 \
+  --run_name=v0_baseline_video \
+  --video --video_interval=10000 --video_length=300 \
+  agent.algorithm.learning_rate=3e-4 \
+  --logger=wandb --log_project_name=parkour_h1 \
+  --resume \
+  --load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_parkour/20260420_092443_v0_baseline_video_learning_rate-3e-4 \
+  --checkpoint=model_5000.pt
+
+python scripts/instinct_rl/train.py --task=Instinct-Parkour-Target-Amp-H1-v0  \
+--num_envs=1 --max_iterations=500 --experiment_name=parkour_h1_4_4 \
+--run_name=v0_baseline_video \
+--video --video_interval=2000 --video_length=300
+
+
+h1_without_hand:
+
+python scripts/instinct_rl/train.py --headless --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0  \
+--num_envs=1024 --max_iterations=8000 --experiment_name=parkour_h1_5_15 \
+--run_name=h1_side_stairs \
+agent.algorithm.learning_rate=3e-4 \
+--logger=wandb --log_project_name=parkour_h1
+
+python scripts/instinct_rl/train.py --headless --task=Instinct-Parkour-Target-Amp-H1-19DoF-Stair-v0  \
+--num_envs=1024 --max_iterations=5000 --experiment_name=parkour_h1_5_23 \
+--run_name=h1_stairs_diagonal_cmd \
+--logger=wandb --log_project_name=parkour_h1
+
+visualize training:
+
+python scripts/instinct_rl/train.py --task=Instinct-Parkour-Target-Amp-H1-19DoF-Stair-v0  \
+--num_envs=4 --max_iterations=500 --experiment_name=stair_h1_5_23 \
+--run_name=h1_stair
+
+
+
+
+#resume
+#从原本已经学会上下楼梯的策略开始学习，现在只模仿上楼梯动作
+python scripts/instinct_rl/train.py --headless \
+    --task=Instinct-Parkour-Target-Amp-H1-19DoF-Stair-v0 \
+    --num_envs=1024 --max_iterations=2000 \
+    --experiment_name=h1_stair_stage2_finetune \
+    --run_name=stairs_up_only \
+    agent.algorithm.learning_rate=1e-4 \
+    agent.algorithm.discriminator_reward_coef=0.5 \
+    --logger=wandb --log_project_name=parkour_h1 \
+    --resume \
+    --load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_parkour/20260509_193553_no_hand_learning_rate-3e-4_from20260509_110633 \
+    --checkpoint=model_7000.pt
+
+python scripts/instinct_rl/train.py --headless \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-v0 \
+  --num_envs=512 \
+  --max_iterations=7000 \
+  --experiment_name=parkour_h1_5_9 \
+  --run_name=no_hand \
+  agent.algorithm.learning_rate=3e-4 \
+  --logger=wandb --log_project_name=parkour_h1 \
+  --resume \
+  --load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_parkour/20260509_110633_h1_reward_for_moving_old_motion_learning_rate-3e-4 \
+  --checkpoint=model_3000.pt
+
 
 2.locomotion:
 
@@ -47,3 +148,38 @@ python scripts/instinct_rl/play.py \
   --load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_locomotion_flat/20260322_214929_H1Flat_feetAirTime1.00_standStill0.80_actionRate0.05_jointDeviationKnee0.05_flat_v0_video \
   --checkpoint=model_5000.pt
 
+python scripts/instinct_rl/play.py --task=Instinct-Parkour-Target-Amp-G1-Play-v0 \
+--num_envs=8 \
+--load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/g1_parkour/20260327_182606_v0_baseline_video \
+--checkpoint=model_5000.pt 
+
+
+python scripts/instinct_rl/play.py --task=Instinct-Parkour-Target-Amp-H1-Play-v0 \
+--num_envs=8 \
+--load_run=/home/e706/zhanxiangning/humanoid/InstinctLab/logs/instinct_rl/h1_parkour/20260419_201551_v0_baseline_video \
+--checkpoint=model_8000.pt
+
+python scripts/instinct_rl/play.py --task=Instinct-Parkour-Target-Amp-H1-19DoF-Play-v0 \
+--num_envs=2 \
+--load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260509_193553_no_hand_learning_rate-3e-4_from20260509_110633 \
+--checkpoint=model_7000.pt
+
+python scripts/instinct_rl/play.py \
+  --task=Instinct-Parkour-Target-Amp-H1-19DoF-Play-v0 \
+  --num_envs=8 \
+  --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260611_094138_foothold_continuous_w0.03_resume_from20260608_171559 \
+  --checkpoint=model_25000.pt
+  
+  
+
+
+export:
+
+cd /home/zxn/humanoid/Instinct/InstinctLab
+
+python scripts/instinct_rl/play.py \
+    --task Instinct-Parkour-Target-Amp-H1-19DoF-Play-v0 \
+    --load_run /home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260605_103828_baseline_v2_offical_motion_resume_from20260604_184153 \
+    --exportonnx \
+    --num_envs 1 \
+    --headless

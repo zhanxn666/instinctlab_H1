@@ -1,0 +1,10 @@
+numpy<2
+psutil
+pytorch_kinematics
+joblib
+debugpy
+snakeviz
+trimesh
+scikit-learn
+opencv-python<4.12
+pyvista

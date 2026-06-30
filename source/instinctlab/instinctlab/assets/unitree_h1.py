@@ -450,7 +450,7 @@ for actuator_cfg in h1_45dof_actuators.values():
 
 H1_45DOF_CFG = ArticulationCfg(
 	spawn=sim_utils.UrdfFileCfg(
-		asset_path=os.path.join(__file_dir__, "resources/h1_45dof/h1_with_hand_local.urdf"),
+		asset_path=os.path.join(__file_dir__, "resources", "h1_description", "urdf", "h1_with_hand.urdf"),
 		replace_cylinders_with_capsules=False,
 		merge_fixed_joints=False,
 		fix_base=False,
@@ -472,7 +472,7 @@ H1_45DOF_POPSICLE_CFG = ArticulationCfg(
 	spawn=sim_utils.UrdfFileCfg(
 		fix_base=False,
 		replace_cylinders_with_capsules=True,
-		asset_path=os.path.join(__file_dir__, "resources/h1_45dof/h1_with_hand_local.urdf"),
+		asset_path=os.path.join(__file_dir__, "resources", "h1_description", "urdf", "h1_with_hand.urdf"),
 		activate_contact_sensors=True,
 		rigid_props=sim_utils.RigidBodyPropertiesCfg(
 			disable_gravity=False,

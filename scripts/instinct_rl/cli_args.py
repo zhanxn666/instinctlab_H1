@@ -26,13 +26,13 @@ def add_instinct_rl_args(parser: argparse.ArgumentParser):
     arg_group.add_argument("--resume", default=None, action="store_true", help="Whether to resume from a checkpoint.")
     arg_group.add_argument("--load_run", type=str, default=None, help="Name of the run folder to resume from.")
     arg_group.add_argument("--checkpoint", type=str, default=None, help="Checkpoint file to resume from.")
-    # # -- logger arguments
-    # arg_group.add_argument(
-    #     "--logger", type=str, default=None, choices={"wandb", "tensorboard", "neptune"}, help="Logger module to use."
-    # )
-    # arg_group.add_argument(
-    #     "--log_project_name", type=str, default=None, help="Name of the logging project when using wandb or neptune."
-    # )
+    # -- logger arguments
+    arg_group.add_argument(
+        "--logger", type=str, default=None, choices={"wandb", "tensorboard", "neptune"}, help="Logger module to use."
+    )
+    arg_group.add_argument(
+        "--log_project_name", type=str, default=None, help="Name of the logging project when using wandb or neptune."
+    )
 
 
 def parse_instinct_rl_cfg(task_name: str, args_cli: argparse.Namespace) -> InstinctRlOnPolicyRunnerCfg:
@@ -74,11 +74,10 @@ def update_instinct_rl_cfg(agent_cfg: InstinctRlOnPolicyRunnerCfg, args_cli: arg
         agent_cfg.load_checkpoint = args_cli.checkpoint
     if args_cli.run_name is not None:
         agent_cfg.run_name = args_cli.run_name
-    # if args_cli.logger is not None:
-    #     agent_cfg.logger = args_cli.logger
-    # # set the project name for wandb and neptune
-    # if agent_cfg.logger in {"wandb", "neptune"} and args_cli.log_project_name:
-    #     agent_cfg.wandb_project = args_cli.log_project_name
-    #     agent_cfg.neptune_project = args_cli.log_project_name
+    if args_cli.logger is not None:
+        agent_cfg.logger = args_cli.logger
+    # set the project name for wandb and neptune
+    if getattr(agent_cfg, "logger", None) in {"wandb", "neptune"} and args_cli.log_project_name:
+        agent_cfg.wandb_project = args_cli.log_project_name
 
     return agent_cfg

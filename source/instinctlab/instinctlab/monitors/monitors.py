@@ -940,3 +940,167 @@ class ShadowingBasePosMonitorTerm(MonitorTerm):
             "reference_base_pos_y": self._reference_base_pos[:, 1].mean().item(),
             "reference_base_pos_z": self._reference_base_pos[:, 2].mean().item(),
         }
+
+
+class ParkourProgressMonitorTerm(MonitorTerm):
+    """Monitor term for tracking episode progress and success rate in parkour tasks.
+
+    Measures **upward distance** (Z-axis net climb) rather than horizontal travel,
+    so that "success" means the robot actually ascended the stairs.
+
+    A "successful" episode is one where the robot climbs at least ``min_upward_dist``
+    metres without triggering a failure termination.
+
+    Logged metrics (per-episode):
+        - ``Episode/progress``: upward_dist / min_upward_dist (fraction).
+        - ``Episode/is_success``: 1.0 if upward_dist >= min_upward_dist.
+        - ``Episode/upward_dist``: net Z-axis climb in metres.
+        - ``Episode/success_rate``: rolling success rate over recent episodes.
+    """
+
+    def __init__(self, cfg: MonitorTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        self._min_upward_dist = self.cfg.params.get("min_upward_dist", 1.5)
+        self._upward_dist = torch.zeros(self._env.num_envs, dtype=torch.float32, device=self.device)
+        self._is_success = torch.zeros(self._env.num_envs, dtype=torch.float32, device=self.device)
+        self._start_root_z = torch.full(
+            (self._env.num_envs,), float("-inf"), dtype=torch.float32, device=self.device
+        )
+        self._window_size = self.cfg.params.get("success_rate_window", 100)
+        self._success_history: list[float] = []
+
+    def update(self, dt: float):
+        """Capture starting Z at the beginning of each episode."""
+        just_reset = torch.isinf(self._start_root_z)
+        if just_reset.any():
+            self._start_root_z[just_reset] = self._env.scene["robot"].data.root_pos_w[just_reset, 2]
+
+    def reset_idx(self, env_ids: Sequence[int] | slice):
+        """Called at episode reset.  Compute upward climb from start to end."""
+        if isinstance(env_ids, slice):
+            env_ids = list(range(self._env.num_envs))[env_ids]
+
+        final_root_z = self._env.scene["robot"].data.root_pos_w[env_ids, 2]
+        start_root_z = self._start_root_z[env_ids]
+
+        never_captured = torch.isinf(start_root_z)
+        start_root_z = torch.where(never_captured, final_root_z, start_root_z)
+
+        # Net upward climb (clamp negative → 0)
+        upward_dist = torch.clamp(final_root_z - start_root_z, min=0.0)
+        is_success = (upward_dist >= self._min_upward_dist).float()
+
+        self._upward_dist[env_ids] = upward_dist
+        self._is_success[env_ids] = is_success
+        self._start_root_z[env_ids] = float("-inf")
+
+    def get_log(self, is_episode=False) -> dict[str, float | torch.Tensor]:
+        if not is_episode:
+            return {}
+        finished_mask = self._upward_dist > 0.0
+        if finished_mask.sum() == 0:
+            return {
+                "progress": 0.0,
+                "is_success": 0.0,
+                "upward_dist": 0.0,
+                "success_rate": 0.0,
+            }
+        dist_finished = self._upward_dist[finished_mask]
+        success_finished = self._is_success[finished_mask]
+        progress_finished = dist_finished / self._min_upward_dist
+
+        for s in success_finished.cpu().tolist():
+            self._success_history.append(float(s))
+        if len(self._success_history) > self._window_size:
+            self._success_history = self._success_history[-self._window_size:]
+
+        success_rate_val = sum(self._success_history) / len(self._success_history) if self._success_history else 0.0
+        result = {
+            "progress": progress_finished.mean().item(),
+            "is_success": success_finished.mean().item(),
+            "upward_dist": dist_finished.mean().item(),
+            "success_rate": success_rate_val,
+        }
+
+        self._upward_dist[:] = 0.0
+        self._is_success[:] = 0.0
+        return result
+
+
+class FootholdStatMonitorTerm(MonitorTerm):
+    """Monitor term that reads and logs BeamDojo-style foothold statistics.
+
+    The foothold reward functions (``foothold`` / ``foothold_coarse`` in
+    ``instinctlab.envs.mdp.rewards.volume_points``) store per-step foothold stats
+    on ``env._foothold_stats``. This monitor reads those stats and exposes them
+    for logging to wandb / tensorboard.
+
+    Logged metrics (per-step, averaged across envs):
+        - ``foothold/safe_ratio``: fraction of foot sole points that are in safe regions
+          (i.e., NOT penetrating virtual obstacle edges). Higher is better (max 1.0).
+        - ``foothold/penalty_per_foot``: mean per-foot penalty value (only for feet in contact).
+        - ``foothold/contact_foot_ratio``: fraction of feet currently in contact with ground.
+
+    Episode-level metrics (logged at reset):
+        - ``foothold/ep_safe_ratio_mean``: mean safe ratio over the whole episode.
+        - ``foothold/ep_penalty_sum``: sum of foothold penalties over the episode.
+    """
+
+    def __init__(self, cfg: MonitorTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        self._ep_safe_ratio_sum = torch.zeros(self._env.num_envs, dtype=torch.float32, device=self.device)
+        self._ep_penalty_sum = torch.zeros(self._env.num_envs, dtype=torch.float32, device=self.device)
+        self._ep_step_count = torch.zeros(self._env.num_envs, dtype=torch.float32, device=self.device)
+
+    def update(self, dt: float):
+        """Accumulate per-step foothold stats for episode-level logging."""
+        stats = getattr(self._env, "_foothold_stats", None)
+        if stats is None:
+            return
+        safe_ratio = stats.get("safe_ratio")  # (N, B)
+        penalty_per_foot = stats.get("penalty_per_foot")  # (N, B)
+        is_contact = stats.get("is_contact")  # (N, B)
+        if safe_ratio is not None:
+            # Only count feet that are in contact
+            num_contact_feet = is_contact.sum(dim=-1).clamp(min=1.0)  # (N,) — avoid div by zero
+            mean_safe_ratio = (safe_ratio * is_contact).sum(dim=-1) / num_contact_feet  # (N,)
+            self._ep_safe_ratio_sum += mean_safe_ratio
+        if penalty_per_foot is not None:
+            self._ep_penalty_sum += penalty_per_foot.sum(dim=-1)
+        self._ep_step_count += 1.0
+
+    def reset_idx(self, env_ids: Sequence[int] | slice):
+        """Reset episode accumulators."""
+        self._ep_safe_ratio_sum[env_ids] = 0.0
+        self._ep_penalty_sum[env_ids] = 0.0
+        self._ep_step_count[env_ids] = 0.0
+
+    def get_log(self, is_episode=False) -> dict[str, float | torch.Tensor]:
+        if is_episode:
+            # Episode-level logging
+            mean_ep_safe_ratio = self._ep_safe_ratio_sum / self._ep_step_count.clamp(min=1.0)
+            return {
+                "foothold/ep_safe_ratio_mean": mean_ep_safe_ratio.mean(),
+                "foothold/ep_penalty_sum": self._ep_penalty_sum.mean(),
+            }
+        else:
+            # Per-step logging: read current stats from env
+            stats = getattr(self._env, "_foothold_stats", None)
+            if stats is None:
+                return {}
+            safe_ratio = stats.get("safe_ratio")  # (N, B)
+            penalty_per_foot = stats.get("penalty_per_foot")  # (N, B)
+            is_contact = stats.get("is_contact")  # (N, B)
+            unsafe_ratio = stats.get("unsafe_ratio")  # (N, B)
+            result = {}
+            if safe_ratio is not None:
+                result["foothold/safe_ratio_left"] = safe_ratio[:, 0].mean()
+                result["foothold/safe_ratio_right"] = safe_ratio[:, 1].mean()
+                result["foothold/safe_ratio_mean"] = safe_ratio.mean()
+            if unsafe_ratio is not None:
+                result["foothold/unsafe_ratio_mean"] = unsafe_ratio.mean()
+            if penalty_per_foot is not None:
+                result["foothold/penalty_mean"] = penalty_per_foot.mean()
+            if is_contact is not None:
+                result["foothold/contact_ratio"] = is_contact.float().mean()
+            return result
