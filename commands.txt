@@ -167,11 +167,16 @@ python scripts/instinct_rl/play.py --task=Instinct-Parkour-Target-Amp-H1-19DoF-P
 python scripts/instinct_rl/play.py \
   --task=Instinct-Parkour-Target-Amp-H1-19DoF-Play-v0 \
   --num_envs=8 \
-  --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260611_094138_foothold_continuous_w0.03_resume_from20260608_171559 \
-  --checkpoint=model_25000.pt
+  --load_run=/home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260605_103828_baseline_v2_offical_motion_resume_from20260604_184153 \
+  --checkpoint=model_24000.pt
   
   
-
+python scripts/instinct_rl/play.py \
+    --task Instinct-Parkour-Target-Amp-H1-19DoF-Play-v0 \
+    --load_run /home/zxn/humanoid/Instinct/InstinctLab/logs/instinct_rl/h1_parkour/20260605_103828_baseline_v2_offical_motion_resume_from20260604_184153 \
+    --num_envs 1 \
+    --headless \
+    --debug_log
 
 export:
 
@@ -183,3 +188,5 @@ python scripts/instinct_rl/play.py \
     --exportonnx \
     --num_envs 1 \
     --headless
+    
+

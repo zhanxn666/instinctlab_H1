@@ -24,6 +24,7 @@ parser.add_argument(
 parser.add_argument("--num_envs", type=int, default=None, help="Number of environments to simulate.")
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 parser.add_argument("--exportonnx", action="store_true", default=False, help="Export policy as ONNX model.")
+parser.add_argument("--debug_log", action="store_true", default=False, help="Log debug CSV for sim2sim comparison.")
 parser.add_argument("--debug", action="store_true", default=False, help="Enable debug mode.")
 parser.add_argument("--no_resume", default=None, action="store_true", help="Force play in no resume mode.")
 # custom play arguments
@@ -60,6 +61,8 @@ import numpy as np
 import os
 import time
 import torch
+import csv
+from datetime import datetime
 
 from instinct_rl.runners import OnPolicyRunner
 
@@ -184,6 +187,32 @@ def main():
     obs, _ = env.get_observations()
     timestep = 0
     rgb_video_frames = []
+
+    # --- CSV debug logging (for sim2sim comparison) ---
+    csv_file = None
+    csv_writer = None
+    J = [7, 8, 11, 12, 15, 16, 0, 1, 2, 3, 4]  # policy indices
+    if args_cli.debug_log:
+        debug_log_dir = os.path.join(log_dir, "debug_logs")
+        os.makedirs(debug_log_dir, exist_ok=True)
+        csv_path = os.path.join(debug_log_dir, f"play_debug_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
+        csv_file = open(csv_path, "w", newline="")
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerow([
+            "step", "time",
+            "cmd_x", "cmd_y", "cmd_yaw",
+            "grav_x", "grav_y", "grav_z",
+            "base_ang_vel_x", "base_ang_vel_y", "base_ang_vel_z",
+            "act_hip_pitch_L", "act_hip_pitch_R", "act_knee_L", "act_knee_R",
+            "act_ankle_L", "act_ankle_R",
+            "act_yaw_L", "act_yaw_R", "act_torso",
+            "act_hip_roll_L", "act_hip_roll_R",
+            "jpos_knee_L", "jpos_knee_R", "jpos_ankle_L", "jpos_ankle_R",
+            "jpos_hip_pitch_L", "jpos_hip_pitch_R",
+        ])
+        print(f"[PLAY-DEBUG] Logging to: {csv_path}")
+    t0 = time.time()
+
     # simulate environment
     while simulation_app.is_running():
         # run everything in inference mode
@@ -195,6 +224,34 @@ def main():
             # env stepping
             obs, rewards, dones, infos = env.step(actions)
             if timestep % 10 == 0: print(f"Timestep {timestep}: Max action range: {actions.abs().max().item():.3f}, Mean commands: {env.unwrapped.command_manager.get_command('base_velocity').abs().mean().item():.3f}")
+
+            # --- CSV log write (every step) ---
+            if args_cli.debug_log:
+                try:
+                    robot = env.unwrapped.scene["robot"]
+                    root_ang_vel = robot.data.root_ang_vel_b[0].cpu().numpy()
+                    projected_gravity = robot.data.projected_gravity_b[0].cpu().numpy()
+                    joint_pos = robot.data.joint_pos[0].cpu().numpy()
+                    cmd = env.unwrapped.command_manager.get_command("base_velocity")[0].cpu().numpy()
+                    act = actions[0].cpu().numpy()
+                    csv_writer.writerow([
+                        timestep, round(time.time() - t0, 4),
+                        round(float(cmd[0]), 4), round(float(cmd[1]), 4), round(float(cmd[2]), 4),
+                        round(float(projected_gravity[0]), 4), round(float(projected_gravity[1]), 4), round(float(projected_gravity[2]), 4),
+                        round(float(root_ang_vel[0]), 4), round(float(root_ang_vel[1]), 4), round(float(root_ang_vel[2]), 4),
+                        round(float(act[J[0]]), 4), round(float(act[J[1]]), 4),
+                        round(float(act[J[2]]), 4), round(float(act[J[3]]), 4),
+                        round(float(act[J[4]]), 4), round(float(act[J[5]]), 4),
+                        round(float(act[J[6]]), 4), round(float(act[J[7]]), 4),
+                        round(float(act[J[8]]), 4), round(float(act[J[9]]), 4),
+                        round(float(act[J[10]]), 4),
+                        round(float(joint_pos[J[2]]), 4), round(float(joint_pos[J[3]]), 4),
+                        round(float(joint_pos[J[4]]), 4), round(float(joint_pos[J[5]]), 4),
+                        round(float(joint_pos[J[0]]), 4), round(float(joint_pos[J[1]]), 4),
+                    ])
+                except Exception as e:
+                    if timestep <= 1:
+                        print(f"[PLAY-DEBUG] CSV write error (step {timestep}): {e}")
             if args_cli.video and timestep >= args_cli.video_start_step and hasattr(env.unwrapped.scene, "rgb_camera"):
                 rgb_frame = env.unwrapped.scene["rgb_camera"].data.output["rgb"][0].detach().cpu().numpy()
                 if rgb_frame.dtype != np.uint8:
@@ -218,6 +275,9 @@ def main():
 
     # close the simulator
     env.close()
+    if args_cli.debug_log:
+        csv_file.close()
+        print(f"[PLAY-DEBUG] CSV saved: {csv_path}")
 
     if args_cli.video:
         if rgb_video_frames:
